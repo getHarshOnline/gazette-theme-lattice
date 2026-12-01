@@ -1,6 +1,6 @@
 # Composing Lattice pages
 
-The [presentation package](../presentation.toml) declares the exact component and resource contract. The [world brief](../WORLD.md) records the accepted composition and its reasons. Base’s `docs/page-families.md`, `docs/reading.md`, `docs/listings-and-cards.md` and `docs/films-and-scenes.md` own the shared behavior.
+This page says which Lattice templates and research components an author uses for each kind of page, and what to supply to each. The [presentation package](../presentation.toml) declares the exact component and resource contract. The [world brief](../WORLD.md) records the accepted composition and its reasons. Base’s `docs/page-families.md`, `docs/reading.md`, `docs/listings-and-cards.md` and `docs/films-and-scenes.md` own the shared behavior.
 
 Authored programme and project pages can use grouped sections, reading measures and comparison plates. An index can use `research-directory` with `research-entry` children: each entry carries a linked H2, a question paragraph and a scope paragraph. The theme aligns these for comparison; the author owns their order, distinctions, qualifications and destinations. The enclosing component fence must be longer than its children's fences.
 
@@ -24,7 +24,7 @@ Research illustrations sit inside Base's `project-explanation`, which carries th
 - `research-alternatives` presents `candidates` with `title` and `body`; its Markdown body is the shared consequence beneath the entire set.
 - `research-controls` renders `cases` with `question`, `held` and `changed`, using the supplied `held_label` and `changed_label`. Each controlled change stays joined to what remains fixed.
 
-These static forms compute no result and introduce no interaction. They remain complete without scripts and retain their source order in print and narrow layouts. `research-comparison` and `research-register` retain their specialised illustrative anatomy within the same shared flow; these children introduce no extra amplitude. The retired `research-study` wrapper has no local replacement: explanations inherit Base's composition directly.
+These static forms compute no result and introduce no interaction. They remain complete without scripts and retain their source order in print and narrow layouts. `research-comparison` and `research-register` retain their specialised illustrative anatomy within the same shared flow; these children add no amplitude of their own. Amplitude is the 0 to 4 ceiling on expression defined in Base’s `docs/material-words.md`. The retired `research-study` wrapper has no local replacement: explanations inherit Base's composition directly.
 
 Ordered stages use Base's `process-path` with an authored `label` and `process-step` children. Each step supplies its heading and Markdown body. The stages remain complete and ordered without scripts; Base owns their optional enhancement.
 

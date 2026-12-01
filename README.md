@@ -1,6 +1,6 @@
 # gazette-theme-lattice
 
-Lattice is the Gazette world used by Causality. Relations become legible through exact notation, orthogonal analytical forms and selective depth. The accepted field opens the inquiry; reading stays calm and precise. [WORLD.md](WORLD.md) records the accepted opening, nine axes, page ranges and motifs still to draw.
+Lattice is the Gazette world used by Causality. Its pages make relations readable through exact notation, orthogonal analytical forms and depth used only where it helps. The accepted relation field opens the inquiry on Home; reading pages stay calm and precise. [WORLD.md](WORLD.md) describes the accepted Home opening, the nine design axes, how much expression each kind of page carries and the motifs still to draw.
 
 [![Causality Home with native Lattice motion](docs/preview.gif)](https://causality.in/)
 
@@ -10,9 +10,9 @@ The [presentation package](presentation.toml) extends `gazette-theme-base` using
 
 Bind `theme:lattice`, `theme:base` and the resources declared in `presentation.toml` in a Gazette workspace. Gazette’s `docs/theme-reference.md` describes the engine contract; Base’s `docs/start-a-world.md` describes fixture bindings and its README gives the shared verification command. This package is not a standalone site.
 
-Change values at `design-tokens`, then run its `npm run build`, `npm run capture` and `npm run check:captures`. [Token provenance](tokens/SOURCE.md) and [font provenance](fonts/SOURCE.md) record captured inputs and licences. The delivered display, reading and system faces are WOFF2 resources.
+Change values at `design-tokens`, then run its `npm run build`, `npm run capture` and `npm run check:captures`. [Token sources](tokens/SOURCE.md) and [font sources](fonts/SOURCE.md) list the captured inputs and their licences. The delivered display, reading and system faces are WOFF2 resources.
 
-Inspect all seven field compositions, including departure into the closing, reversed motion and complete captured stills. Run the neutral research fixture with explicit resource bindings when its forms change; inspect notation, tables and the reading tree. Cover light and dark, normal and reduced motion, wide and handheld layouts, opened controls and print. A successful build establishes neither visual continuity nor design acceptance. Start with [AGENTS.md](AGENTS.md).
+Inspect all seven compositions of the field: the six inquiry rests and the quiet closing. Check the passage into the closing, the motion when the reader moves back through the field, and the complete still captured for each composition. Run the neutral research fixture with explicit resource bindings when its forms change; inspect notation, tables and the reading tree. Cover light and dark, normal and reduced motion, wide and handheld layouts, opened controls and print. A passing build establishes neither visual continuity nor design acceptance, so inspect each one. Start with [AGENTS.md](AGENTS.md).
 
 ## Licence
 

@@ -18,23 +18,23 @@ Research and its documentation: an encounter with an inquiry, project landings, 
 
 The accepted relation field carries six inquiry rests and a quiet closing over one continuous authored field. Changes of view, depth and light connect the relationships; internal stage names do not become navigation. The final question and research destination remain readable through departure into the colophon.
 
-The field and its ending keep their supplied dark ground in both interface modes. Seven optical ramps belong to the scene, while analytical and interface emission retain the tight world character. Interiors keep their normal light and dark surfaces. Reduced motion and unavailable rendering expose all seven complete compositions with captured stills and native navigation. The field illustrates inquiry; it is not an experimental result.
+The field and its ending keep their supplied dark ground in both interface modes. Seven optical ramps belong to the scene, while analytical and interface emission retain the tight world character. Interiors keep their normal light and dark surfaces. Reduced motion and unavailable rendering expose all seven complete compositions with captured stills and native navigation.
 
 ## Axes
 
-Type, material, current compositions and shared control recipes carry the world today. The rows below mark unfinished directions explicitly; a named token is not evidence that its proposed effect is drawn.
+Type, material, current compositions and shared control recipes carry the world today. The rows below say which directions are still unbuilt; a token can carry a name before anything draws its effect.
 
 | Axis | Expression and implementation | Tokens |
 | --- | --- | --- |
 | Material character | Cool grey-white stock, thin and even; sheet for code and notation beds; tint for quiet relation highlights; the anodised plane for code and the command surface; a cool emulsion only for a relation field. | `world.*.paper`, `world.*.sheet`, `world.*.tint`, `world.*.metal`, `world.material.emulsion` |
-| Raster and texture | The current reading field has no grid beneath prose. A coarse orthogonal grid confined to visual fields, figure beds and plates remains an undrawn direction; its pitch and opacity tokens do not create it. | `world.material.raster.pitch`, `world.material.raster.opacity` |
+| Raster and texture | The current reading field has no grid beneath prose. A coarse orthogonal grid confined to visual fields, figure beds and plates is still to draw, and its pitch and opacity tokens do not create it. | `world.material.raster.pitch`, `world.material.raster.opacity` |
 | Geometry | Orthogonal analytical geometry: square-cut brackets for formulas and code, a proposed connector joining stack entries and tree rails aligned to the baseline. Figure plates inherit the shared outer optical frame while their analytical brackets remain orthogonal; authored scenes follow the relationships they depict. Functional destination cards, project media and enclosed interface diagrams use the shared optical contour; primary navigation uses its capsule control. Code, formulas and analytical cells retain their orthogonal geometry. | `world.geometry.plate-edge`, `world.*.line`, `world.*.strong-line` |
 | Display inflection | IBM Plex Sans gives an upright analytical display set narrow on its width axis; figures in the same face, tabular; notation set as notation, never faked with display type. | `world.type.display.family`, `world.type.display.width`, `world.type.display.weight`, `world.type.numeric.family`, `world.type.system.case` |
-| Figure rhythm | Notation remains notation, supplied qualifiers stay beside their values, and tables retain local overflow. The world stylesheet applies figure intervals and caption gaps to ordinary figures. `world.figure.scale-step` is unread; small tabular alignment and numbered figures must come from the actual content and type roles. The intended figure rhythm places supplied table and figure numbers above their object. | `world.figure.scale-step`, `world.figure.interval`, `world.figure.caption.gap` |
+| Figure rhythm | Notation remains notation, supplied qualifiers stay beside their values, and tables retain local overflow. The world stylesheet applies figure intervals and caption gaps to ordinary figures. Nothing reads `world.figure.scale-step`; small tabular alignment and numbered figures must come from the actual content and type roles. The intended figure rhythm places supplied table and figure numbers above their object. | `world.figure.scale-step`, `world.figure.interval`, `world.figure.caption.gap` |
 | Emission hue and spectral light | Cold, pale ice-blue emission with a tight spread, converging on the held node; raking light only in margins and along the tree; analytical and interface emission has no halation. | `world.illumination.emission`, `world.illumination.emission-strength`, `world.illumination.emission-spread`, `world.illumination.key`, `world.illumination.key-angle`, `illumination.edge` |
 | Crop behaviour | Reading figures keep their frames and captions. The accepted field fills its scene while words and destinations remain stable. `world.crop.bleed` is not a functioning layout switch. | `world.crop.bleed` |
 | Optical depth | Notation, code and analytical interface planes stay flat, without translucency or cast shadows. Primary navigation and actionable landing cards use bounded optical planes, with solid preference fallbacks. A project illustration has a quiet sheet and the same outer contour; its notation stays on one plane. Authored scene depth can reveal occlusion, scale and relationships; it does not turn the reading surface into floating panels. | `world.depth.planes`, `world.depth.offset`, `world.depth.blur` |
-| Expressive motion curve | Base’s expressive roles carry the intended hard-damped, slightly quicker response and brisk decay without bounce. The field’s source edit owns scene movement. A held node matched between converging figures is a possible future cut, not a completed general graph behavior. | `world.motion.expressive-easing`, `world.motion.expressive-spring.*`, `world.motion.expressive-scale`, `world.motion.decay` |
+| Expressive motion curve | Base’s expressive roles carry the intended hard-damped, slightly quicker response and brisk decay without bounce. The field’s source edit owns scene movement. Matching a held node between converging figures is a possible future cut; no general graph behaviour is built for it yet. | `world.motion.expressive-easing`, `world.motion.expressive-spring.*`, `world.motion.expressive-scale`, `world.motion.decay` |
 
 Accent is a deep cool blue (`world.*.accent`, `world.*.focus`). With accent removed the world still reads as formal through analytical geometry, notation and narrow display. The general lattice motif remains undrawn.
 
@@ -50,7 +50,7 @@ Scene illumination and occupied action follow the authored space. The interface'
 
 - **Light:** cool, even, key-lit; rigour shown by alignment, not by texture; the cold ice-blue light converges tight on the held node.
 - **Light reduced:** notation stands in its stated relation; held-state emission appears without travel and clears briskly. Home retains complete composed views that make its changing relation intelligible without a camera journey. Scale, selective light and composition carry its peak.
-- **Dark:** a cool slate-blue ground with flat analytical beds; the proposed lattice is not yet drawn; notation and code beds remain flat and distinct by tone. Authored scene light retains its spatial role; interface emission gains presence and stays tight.
+- **Dark:** a cool slate-blue ground with flat analytical beds; notation and code beds stay flat and distinct by tone. Authored scene light retains its spatial role; interface emission gains presence and stays tight.
 - **Dark reduced:** the composed views retain their relations and depth against the slate ground; the held node and active tree entry light at once and clear exactly. Every destination remains available without traversing the scene.
 
 | Page mode | Web-native | Mobile-native |
@@ -94,7 +94,7 @@ The selected `lattice/collection-directory.html` uses Base’s bookmark anatomy 
 
 The accepted relation field is an authored scene, not a generic graph or lattice generator. The coarse grid, general relation graph, recursive structure study and formal-statement transition below still need authored compositions grounded in supplied relations. Token values alone draw none of them.
 
-- **Relation graph**: a handful of nodes settling from scatter onto the directed edges the content states, over faint vertical lattice lines; drawn only from stated relations, never implying a computed result.
+- **Relation graph**: a handful of nodes settling from scatter onto the directed edges the content states, over faint vertical lattice lines; drawn only from stated relations.
 - **Structure study**: the research stack drawn as dependency cells that split toward detail, layer inside layer, joined by a connector.
 - **Lattice substrate**: a bounded region where the symbols of a formal statement settle from scatter onto the grid and hold in their stated relation, then the page resumes unchanged.
 

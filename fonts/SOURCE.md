@@ -1,6 +1,6 @@
 These Latin WOFF2 subsets are captured unchanged for local development. The intended display widths are supplied by the variable faces; browser selection and full publication glyph coverage remain to be checked.
 
-Instrument Sans is the unchanged Latin subset and licence captured in Carrier. Source: https://fonts.gstatic.com/s/instrumentsans/v4/pxiTypc9vsFDm051Uf6KVwgkfoSxQ0GsQv8ToedPibnr0SZe1ZuWi3g.woff2.
+Instrument Sans is the unchanged Latin subset and licence captured in `gazette-theme-carrier`. Source: https://fonts.gstatic.com/s/instrumentsans/v4/pxiTypc9vsFDm051Uf6KVwgkfoSxQ0GsQv8ToedPibnr0SZe1ZuWi3g.woff2.
 
 ibm-plex-sans, retrieved 15 October 2026 from [Google Fonts](https://fonts.googleapis.com/css2?family=IBM+Plex+Sans%3Awdth%2Cwght%4075..100%2C100..700&display=swap). [Font bytes](https://fonts.gstatic.com/s/ibmplexsans/v23/zYXgKVElMYYaJe8bpLHnCwDKhdHeFaxOedc.woff2); [SIL Open Font License](https://raw.githubusercontent.com/google/fonts/main/ofl/ibmplexsans/OFL.txt) retained here. SHA-256: `1995c471cc7b5769b72a34e9b08243b585ac456a5dbc65ea6ea6c32afd178c94`.
 
