@@ -36,6 +36,7 @@
 @layer world {
   // The command surface uses this world's anodised register; reading remains on stock.
   .shell__dialog { @include optical.command-register; }
+  .analytics-banner { @include optical.frame; }
   .control--secondary { --control-secondary-border: var(--color-line); }
   .shell__tenant input[type='search'] { background: transparent; }
 }

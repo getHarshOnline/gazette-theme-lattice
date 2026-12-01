@@ -80,6 +80,23 @@ test('a wide field retains its proportions within the pixel budget',()=>{
  r.render({...frame,size:{width:1920,height:1080,pixelRatio:2}});
  assert.equal(h.canvas.width,1280);assert.equal(h.canvas.height,720);r.dispose();
 });
+test('sustained slow drawing reduces only the canvas resolution', () => {
+ const h = harness(), r = createRelationRenderer(model, { lighting, ground });
+ const wide = { ...frame, size: { width: 1920, height: 1080, pixelRatio: 2 } };
+ assert.equal(r.render(wide), null);
+ assert.equal(r.render(wide), true);
+ for (const time of [2.060, 2.076, 2.136, 2.196]) r.render({ ...wide, time });
+ assert.equal(h.canvas.width, 1280, 'an isolated slow frame keeps the full surface');
+ assert.equal(h.canvas.height, 720);
+ const buffers = h.calls.filter(call => call[0] === 'bufferData').length;
+ r.render({ ...wide, time: 2.256 });
+ assert.equal(h.canvas.width, 640);
+ assert.equal(h.canvas.height, 360);
+ assert.equal(h.calls.filter(call => call[0] === 'bufferData').length, buffers, 'scene geometry stays resident');
+ assert.deepEqual(h.calls.filter(call => call[0] === 'drawArrays').slice(-19).map(call => call[1]),
+   ['LINES', 'POINTS', ...Array(17).fill('TRIANGLES')]);
+ r.dispose();
+});
 test('loss restores complete GPU resources and the latest explicit frame',()=>{
  const h=harness();let losses=0,restores=0;
  const r=createRelationRenderer(model,{lighting,ground,onLost:()=>losses++,onRestored:()=>restores++});start(r);h.lose();assert.equal(losses,1);assert.equal(r.render(frame),false);

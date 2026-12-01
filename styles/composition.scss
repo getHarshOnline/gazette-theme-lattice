@@ -49,11 +49,11 @@
     --color-focus: var(--world-dark-focus);
     --focus-ring-color: var(--world-dark-focus);
   }
-  .relation-still { position: absolute; inset: 0; }
+  .relation-still { position: absolute; inset: 0; pointer-events: none; }
   .relation-still > [data-gazette-image-block],.relation-still p,.relation-still img { display: block; margin: 0; inline-size: 100%; block-size: 100%; max-inline-size: none; }
   .relation-still img { position: relative; z-index: -2; object-fit: cover; }
   .relation-still .media-inspection-control {
-    position: absolute; z-index: 2;
+    position: absolute; z-index: 2; pointer-events: auto;
     inset-block-end: var(--space-3); inset-inline-end: var(--space-3);
   }
   .relation-island[data-island-state='drawn'] { display: grid; block-size: calc(var(--field-distance) + 100svh); }
@@ -63,7 +63,7 @@
   .relation-island[data-island-state='drawn'] .relation-sequence { position: sticky; top: 0; block-size: 100svh; }
   .relation-island[data-island-state='drawn'] .relation-passage { position: absolute; inset: 0; }
   .relation-island[data-island-state='drawn'] .relation-copy { block-size: 100svh; pointer-events: none; }
-  .relation-island[data-island-state='drawn'] .relation-action { pointer-events: auto; }
+  .relation-island[data-island-state='drawn'] :is(.relation-action,.relation-note a) { pointer-events: auto; }
   .relation-island[data-island-state='drawn'] .relation-still { display: none; }
   .relation-island[data-island-state='drawn'] .relation-closing { position: relative; inline-size: 100%; block-size: var(--layout-field-close-height); }
   .relation-island[data-island-state='drawn'] .relation-closing p { position: absolute; inset: 0; display: grid; place-items: center; }

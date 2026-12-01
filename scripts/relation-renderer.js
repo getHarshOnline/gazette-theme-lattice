@@ -7,6 +7,8 @@ const lightingKeys = ['bloomIntensity', 'bloomThreshold', 'bloomSmoothing', 'blo
   'exposure', 'vignetteOffset', 'vignetteDarkness', 'noiseOpacity'];
 const fullscreenVertex = 'in vec3 position;out vec2 vUv;void main(){vUv=position.xy*.5+.5;gl_Position=vec4(position.xy,1.,1.);}';
 const canvasPixelBudget = 1280 * 720;
+const compactPixelBudget = 640 * 360;
+const slowFrameSeconds = 0.040;
 const luminance = 'float luminance(vec3 rgb){return dot(rgb,vec3(0.2126,0.7152,0.0722));}\n';
 function shaderSource(source, fragment, prefix = '') {
   source = source.replace(/#include <(?:common|colorspace_fragment)>/g, '')
@@ -48,7 +50,7 @@ export function createRelationRenderer(model, options = {}) {
     stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
   if (!gl) throw new Error('WebGL2 field renderer unavailable');
   let disposed = false, lost = false, initialized = false, lastFrame = null, population = null;
-  let submittedFrame = null;
+  let submittedFrame = null, submittedAt = 0, lateFrames = 0, pixelBudget = canvasPixelBudget;
   let programs = [], buffers = [], textures = [], framebuffers = [];
   const shaders = new Map();
   let parallelCompile;
@@ -69,7 +71,7 @@ export function createRelationRenderer(model, options = {}) {
       for (const value of textures) gl.deleteTexture(value);
       for (const value of framebuffers) gl.deleteFramebuffer(value);
     }
-    submittedFrame = null;
+    submittedFrame = null; lateFrames = 0;
     shaders.clear(); programs = []; buffers = []; textures = []; framebuffers = [];
     parallelCompile = null;
     initialized = false; width = height = 0;
@@ -186,7 +188,7 @@ export function createRelationRenderer(model, options = {}) {
   function resize(frame) {
     // Keep touch scrolling responsive. The field is a background and its reading layers are HTML.
     const requestedDensity = frame.pointerEnabled === false ? Math.min(1, frame.size.pixelRatio) : frame.size.pixelRatio;
-    density = Math.min(requestedDensity, Math.sqrt(canvasPixelBudget / (frame.size.width * frame.size.height)));
+    density = Math.min(requestedDensity, Math.sqrt(pixelBudget / (frame.size.width * frame.size.height)));
     const w = Math.max(1, Math.floor(frame.size.width * density));
     const h = Math.max(1, Math.floor(frame.size.height * density));
     if (w === width && h === height) return;
@@ -223,6 +225,12 @@ export function createRelationRenderer(model, options = {}) {
         gl.deleteSync(submittedFrame);
         submittedFrame = null;
         if (status === gl.WAIT_FAILED) throw new Error('Field frame completion check failed');
+        // Sustained slow frames can come from a busy or software renderer.
+        // Keep the same scene and composition on a smaller drawing surface.
+        if (pixelBudget === canvasPixelBudget) {
+          lateFrames = frame.time - submittedAt > slowFrameSeconds ? lateFrames + 1 : 0;
+          if (lateFrames === 3) pixelBudget = compactPixelBudget;
+        }
       }
       if (!initialized) {
         if (!programs.length) {
@@ -258,6 +266,7 @@ export function createRelationRenderer(model, options = {}) {
       uniform(composite,'intensity',lighting.bloomIntensity);uniform(composite,'toneMappingExposure',lighting.exposure);
       uniform(composite,'offset',lighting.vignetteOffset);uniform(composite,'darkness',lighting.vignetteDarkness);
       uniform(composite,'noiseOpacity',lighting.noiseOpacity);uniform(composite,'time',frame.time);draw(composite,gl.TRIANGLES,3);
+      submittedAt = frame.time;
       submittedFrame = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       if (!submittedFrame) throw new Error('Cannot track field frame completion');
       gl.flush();
