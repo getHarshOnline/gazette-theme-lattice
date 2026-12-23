@@ -147,6 +147,311 @@ test('invalid frame and incomplete lighting cannot enter GL draw work',()=>{
  const h=harness();assert.throws(()=>createRelationRenderer(model,{}));const r=createRelationRenderer(model,{lighting,ground});assert.throws(()=>r.render({...frame,time:NaN}));assert.equal(h.calls.filter(c=>c[0]==='drawArrays').length,0);r.dispose();
 });
 
+// The same GL recording drives a separate drawing surface and visible canvas.
+// A transfer consumes the image. A rejected image still belongs to the renderer.
+function bitmapHarness(t, { unavailable, failure, ...settings } = {}) {
+  const originals = ['document', 'OffscreenCanvas'].map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+  t.after(() => {
+    for (const [name, descriptor] of originals) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+    }
+  });
+  const h = harness(settings), { calls, gl } = h;
+  gl.ALREADY_SIGNALED = 'ALREADY_SIGNALED';
+  const fence = gl.fenceSync, poll = gl.clientWaitSync;
+  const value = name => calls.findLast(call => call[0] === 'uniform1f' && call[1] === name)[2];
+  let completed = null;
+  gl.fenceSync = (...args) => {
+    assert.ok(![...h.live].some(item => item.kind === 'Sync'), 'one composite in flight');
+    assert.equal(calls.findLast(call => call[0] === 'bindFramebuffer')[2], null);
+    completed = null;
+    return Object.assign(fence(...args), { time: value('time'), spread: value('uSpread') });
+  };
+  gl.clientWaitSync = (sync, flags, wait) => {
+    assert.ok(h.live.has(sync));
+    assert.deepEqual([flags, wait], [0, 0]);
+    const status = poll(sync, flags, wait);
+    if (status === gl.ALREADY_SIGNALED || status === gl.CONDITION_SATISFIED) completed = sync;
+    return status;
+  };
+  const shown = [], closed = [], images = new Set();
+  class DrawingSurface {
+    constructor(width, height) {
+      if (unavailable === 'constructor') throw new Error('no surface');
+      this.width = width;
+      this.height = height;
+      this.probing = true;
+      this.addEventListener = h.canvas.addEventListener;
+      this.removeEventListener = h.canvas.removeEventListener;
+      if (unavailable === 'export') this.transferToImageBitmap = undefined;
+    }
+    getContext(kind) {
+      if (kind !== 'webgl2' || unavailable === 'webgl2') return null;
+      if (unavailable === 'float' || unavailable?.startsWith('probe-')) return {
+        clear: gl.clear, COLOR_BUFFER_BIT: gl.COLOR_BUFFER_BIT,
+        getExtension(name) {
+          if (name === 'WEBGL_lose_context') return { loseContext: () => calls.push(['releaseProbe']) };
+          return name === 'EXT_color_buffer_float' && unavailable !== 'float' ? {} : null;
+        },
+      };
+      return gl;
+    }
+    transferToImageBitmap() {
+      const probe = this.probing;
+      this.probing = false;
+      if (probe) {
+        calls.push(['probeExport', this.width, this.height]);
+        if (unavailable === 'probe-export') throw new Error('cannot export');
+        if (unavailable === 'probe-empty') return null;
+      } else {
+        assert.ok(completed, 'only a completed drawing can be transferred');
+        if (failure === 'export') throw new Error('export failed');
+      }
+      const snapshot = probe ? null : { time: completed.time, spread: completed.spread };
+      completed = null;
+      const image = { width: this.width, height: this.height, snapshot, close() {
+        assert.ok(images.delete(image)); closed.push(snapshot);
+      } };
+      images.add(image);
+      return image;
+    }
+  }
+  const canvas = { width: 300, height: 150, getContext(kind) {
+    if (kind !== 'bitmaprenderer' || unavailable === 'bitmaprenderer') return null;
+    if (unavailable === 'import') return {};
+    return { transferFromImageBitmap(image) {
+      assert.deepEqual([image.width, image.height], [canvas.width, canvas.height]);
+      if (image.snapshot === null) {
+        calls.push(['probeImport', canvas.width, canvas.height]);
+        if (unavailable === 'probe-import') throw new Error('cannot import');
+      } else {
+        if (failure === 'import') throw new Error('import failed');
+        shown.push(image.snapshot);
+      }
+      assert.ok(images.delete(image));
+    } };
+  } };
+  let provided = false;
+  document.createElement = () => {
+    if (provided || unavailable === 'constructor') return h.canvas;
+    provided = true;
+    return canvas;
+  };
+  Object.defineProperty(globalThis, 'OffscreenCanvas', { value: DrawingSurface, configurable: true });
+  t.after(() => assert.equal(images.size, 0, 'every image was consumed or closed'));
+  return { ...h, visible: canvas, shown, closed };
+}
+
+function openBitmap(renderer, initial = frame) {
+  assert.equal(renderer.render(initial), null, 'shaders are compiling');
+  assert.equal(renderer.render(initial), null, 'the first image is in flight');
+  assert.equal(renderer.render(initial), true);
+}
+
+for (const unavailable of ['constructor', 'bitmaprenderer', 'import', 'export', 'webgl2', 'float',
+  'probe-export', 'probe-empty', 'probe-import']) {
+  test(`direct WebGL still draws when the bitmap path lacks ${unavailable}`, t => {
+    const h = bitmapHarness(t, { unavailable });
+    const r = createRelationRenderer(model, { lighting, ground });
+    assert.equal(r.canvas, h.canvas);
+    assert.equal(start(r), true);
+    assert.equal(r.canvas.width, 1108);
+    if (unavailable === 'float' || unavailable.startsWith('probe-')) {
+      assert.equal(h.calls.filter(call => call[0] === 'releaseProbe').length, 1);
+    }
+    if (unavailable.startsWith('probe-')) {
+      assert.deepEqual(h.calls.find(call => call[0] === 'probeExport'), ['probeExport', 1, 1]);
+      assert.deepEqual(h.closed, unavailable === 'probe-import' ? [null] : []);
+    }
+    h.setFrameStatus('TIMEOUT_EXPIRED');
+    assert.equal(r.render(frame), true);
+    assert.equal(h.shown.length, 0);
+    r.dispose();
+    assert.equal(h.listeners.size, 0);
+  });
+}
+
+test('the still holds until the first bitmap is ready and the opening draws exactly once', t => {
+  const h = bitmapHarness(t), r = createRelationRenderer(model, { lighting, ground });
+  assert.equal(r.canvas, h.visible);
+  assert.deepEqual(h.calls.filter(call => call[0].startsWith('probe')), [['probeExport', 1, 1], ['probeImport', 1, 1]]);
+  assert.equal(r.render(frame), null);
+  assert.equal(r.render(frame), null);
+  assert.deepEqual(h.calls.slice(-2), [['fenceSync', 'SYNC_GPU_COMMANDS_COMPLETE', 0], ['flush']]);
+  h.setFrameStatus('TIMEOUT_EXPIRED');
+  const before = h.calls.length;
+  assert.equal(r.render(frame), null);
+  assert.equal(r.render(frame), null);
+  assert.deepEqual(h.calls.slice(before), [['clientWaitSync', 0, 0], ['clientWaitSync', 0, 0]]);
+  assert.equal(h.shown.length, 0);
+  assert.equal(r.canvas.width, 1);
+  h.setFrameStatus('ALREADY_SIGNALED');
+  assert.equal(r.render(frame), true);
+  assert.equal(h.shown.length, 1);
+  assert.equal(h.shown[0].time, frame.time);
+  assert.deepEqual([r.canvas.width, r.canvas.height], [1108, 831]);
+  assert.equal(h.calls.filter(call => call[0] === 'fenceSync').length, 1);
+  assert.equal(h.calls.filter(call => call[0] === 'create' && call[1] === 'Framebuffer').length, 17);
+  assert.deepEqual(h.calls.filter(call => call[0] === 'drawArrays').map(call => call[1]),
+    ['LINES', 'POINTS', ...Array(17).fill('TRIANGLES')]);
+  r.dispose();
+});
+
+test('a seek before the first presentation keeps the still until the requested passage is ready', t => {
+  const h = bitmapHarness(t, { parallel: false }), r = createRelationRenderer(model, { lighting, ground });
+  const target = { ...frame, index: 1, blend: 0 };
+  assert.equal(r.render(frame), null);
+  assert.equal(r.render(target), null);
+  assert.equal(h.shown.length, 0);
+  assert.equal(r.render(target), true);
+  assert.deepEqual(h.shown, [{ time: 2, spread: 3 }]);
+  r.dispose();
+});
+
+test('a seek within a passage invalidates the pending image even after the clock resumes', t => {
+  const h = bitmapHarness(t), r = createRelationRenderer(model, { lighting, ground });
+  openBitmap(r);
+  r.render({ ...frame, time: 2.01, blend: .75 });
+  h.setFrameStatus('TIMEOUT_EXPIRED');
+  r.render({ ...frame, time: 2.02, blend: .9 });
+  const target = { ...frame, time: 2.02, blend: 0 };
+  assert.equal(r.render(target), true);
+  h.setFrameStatus('CONDITION_SATISFIED');
+  assert.equal(r.render({ ...target, time: 2.03 }), true);
+  assert.equal(h.shown.length, 1);
+  r.render({ ...target, time: 2.04 });
+  assert.deepEqual(h.shown.at(-1), { time: 2.03, spread: 1 });
+  r.dispose();
+});
+
+test('one advancing tick can reverse a blend without flashing the overshoot', t => {
+  const h = bitmapHarness(t), r = createRelationRenderer(model, { lighting, ground });
+  openBitmap(r);
+  r.render({ ...frame, time: 2.01, blend: .75 });
+  r.render({ ...frame, time: 2.02, blend: .25 });
+  assert.equal(h.shown.length, 1);
+  r.render({ ...frame, time: 2.03, blend: .1 });
+  assert.deepEqual(h.shown.at(-1), { time: 2.02, spread: 1.5 });
+  r.dispose();
+});
+
+test('seeking back to a pending blend discards its older clock and camera state', t => {
+  const h = bitmapHarness(t), r = createRelationRenderer(model, { lighting, ground });
+  openBitmap(r);
+  r.render({ ...frame, time: 2.01, blend: .5 });
+  h.setFrameStatus('TIMEOUT_EXPIRED');
+  r.render({ ...frame, time: 2.02, blend: .75 });
+  h.setFrameStatus('CONDITION_SATISFIED');
+  r.render({ ...frame, time: 2.02, blend: .5 });
+  assert.equal(h.shown.length, 1);
+  r.render({ ...frame, time: 2.03, blend: .5 });
+  assert.deepEqual(h.shown.at(-1), { time: 2.02, spread: 2 });
+  r.dispose();
+});
+
+test('a continuous passage boundary presents the shared view, then a jump discards the old view', t => {
+  const h = bitmapHarness(t), r = createRelationRenderer(model, { lighting, ground });
+  openBitmap(r);
+  r.render({ ...frame, blend: 1, time: 2.01 });
+  r.render({ ...frame, index: 1, blend: 0, time: 2.02 });
+  assert.deepEqual(h.shown.at(-1), { time: 2.01, spread: 3 });
+  r.render({ ...frame, time: 2.03 });
+  assert.equal(h.shown.length, 2);
+  r.dispose();
+});
+
+test('resize and coarse pointer changes retain the old bitmap until the new size is ready', t => {
+  const h = bitmapHarness(t), r = createRelationRenderer(model, { lighting, ground });
+  openBitmap(r);
+  const before = h.calls.filter(call => call[0] === 'create').length;
+  r.render({ ...frame, time: 2.01 });
+  const small = { ...frame, pointerEnabled: false, time: 2.02, size: { width: 390, height: 844, pixelRatio: 2 } };
+  h.setFrameStatus('TIMEOUT_EXPIRED');
+  assert.equal(r.render(small), true);
+  h.setFrameStatus('CONDITION_SATISFIED');
+  assert.equal(r.render(small), true);
+  assert.equal(h.shown.length, 1);
+  assert.equal(r.canvas.width, 1108);
+  assert.equal(r.render({ ...small, time: 2.03 }), true);
+  assert.equal(h.shown.at(-1).time, 2.02);
+  assert.deepEqual([r.canvas.width, r.canvas.height], [390, 844]);
+  assert.equal(h.calls.filter(call => call[0] === 'create').length, before);
+  assert.ok(h.calls.some(call => call[0] === 'uniform1f' && call[1] === 'uMouseForce' && call[2] === 0));
+  r.dispose();
+});
+
+test('the smaller surface appears only after three slow intervals and its own fence', t => {
+  const h = bitmapHarness(t), r = createRelationRenderer(model, { lighting, ground });
+  const wide = { ...frame, size: { width: 1920, height: 1080, pixelRatio: 2 } };
+  openBitmap(r, wide);
+  r.render(wide);
+  const buffers = h.calls.filter(call => call[0] === 'bufferData').length;
+  for (const time of [2.060, 2.076, 2.136, 2.196, 2.256]) r.render({ ...wide, time });
+  assert.deepEqual([r.canvas.width, r.canvas.height], [1280, 720]);
+  r.render({ ...wide, time: 2.272 });
+  assert.deepEqual([r.canvas.width, r.canvas.height], [640, 360]);
+  assert.equal(h.calls.filter(call => call[0] === 'bufferData').length, buffers);
+  r.dispose();
+});
+
+test('loss discards the pending bitmap and restores from the latest requested passage', t => {
+  const h = bitmapHarness(t);
+  let losses = 0, restores = 0;
+  const r = createRelationRenderer(model, { lighting, ground, onLost: () => losses++, onRestored: () => restores++ });
+  openBitmap(r);
+  const latest = { ...frame, index: 1, blend: 0, time: 2.02 };
+  r.render({ ...frame, time: 2.01 });
+  h.setFrameStatus('TIMEOUT_EXPIRED');
+  r.render(latest);
+  h.lose();
+  assert.equal(losses, 1);
+  assert.equal(r.render(frame), false);
+  h.restore();
+  assert.equal(restores, 1);
+  assert.equal(r.render(latest), null);
+  assert.equal(r.render(latest), null);
+  assert.equal(h.shown.length, 1);
+  h.setFrameStatus('CONDITION_SATISFIED');
+  assert.equal(r.render(latest), true);
+  assert.deepEqual(h.shown.at(-1), { time: 2.02, spread: 3 });
+  r.dispose();
+  assert.equal(h.live.size, 0);
+});
+
+for (const failure of ['fence', 'export', 'import']) {
+  test(`a failed ${failure} releases resources and reports the failure to Base`, t => {
+    const h = bitmapHarness(t, { failure }), errors = [];
+    const r = createRelationRenderer(model, { lighting, ground, onError: error => errors.push(error) });
+    r.render(frame);
+    r.render(frame);
+    if (failure === 'fence') h.setFrameStatus('WAIT_FAILED');
+    assert.throws(() => r.render(frame), failure === 'fence' ? /completion check failed/ : new RegExp(failure + ' failed'));
+    assert.equal(errors.length, 1);
+    assert.equal(h.live.size, 0);
+    assert.equal(h.shown.length, 0);
+    assert.equal(h.closed.length, failure === 'import' ? 1 : 0);
+    r.dispose();
+  });
+}
+
+test('disposal cancels the last submission and releases the visible bitmap once', t => {
+  const h = bitmapHarness(t), r = createRelationRenderer(model, { lighting, ground });
+  openBitmap(r);
+  r.render({ ...frame, time: 2.01 });
+  h.setFrameStatus('TIMEOUT_EXPIRED');
+  r.render({ ...frame, time: 2.02 });
+  const before = h.calls.filter(call => call[0] === 'deleteSync').length;
+  r.dispose();
+  r.dispose();
+  assert.equal(h.calls.filter(call => call[0] === 'deleteSync').length, before + 1);
+  assert.equal(h.listeners.size, 0);
+  assert.equal(h.live.size, 0);
+  assert.equal(r.canvas.width, 0);
+  assert.equal(r.render(frame), false);
+  assert.equal(h.shown.length, 1);
+});
+
 const sourceRoot=process.env.FIELD_REFERENCE_ROOT, modelPath=process.env.FIELD_MODEL_PATH;
 test('retained source golden: matrices, full presets, geometry draw order and shader kernels',{skip:!(sourceRoot&&modelPath)},async()=>{
  const require=createRequire(pathToFileURL(sourceRoot+'/package.json'));

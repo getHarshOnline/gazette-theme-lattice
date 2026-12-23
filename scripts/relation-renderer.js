@@ -32,12 +32,56 @@ void main(){
  colour.a=clamp(colour.a,0.,1.);outColor=sRGBTransferOETF(colour);
 }`;
 
+function transferImage({ surface, canvas, sink }, width, height) {
+  const image = surface.transferToImageBitmap();
+  if (!image) throw new Error('Field image unavailable');
+  try {
+    // A resize clears the visible image. Keep it until the replacement is ready.
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    sink.transferFromImageBitmap(image);
+  } catch (error) {
+    // Only a successful transfer passes ownership to the visible canvas.
+    image.close();
+    throw error;
+  }
+}
+
+function drawingSurface() {
+  const attributes = { alpha: false, antialias: false, depth: false, stencil: false,
+    powerPreference: 'high-performance', preserveDrawingBuffer: false };
+  // Some browsers expose both APIs but reject a WebGL image. Transfer one
+  // pixel before attaching the canvas, then reuse the working context.
+  if (typeof OffscreenCanvas === 'function') {
+    let gl;
+    try {
+      const surface = new OffscreenCanvas(1, 1);
+      const canvas = document.createElement('canvas');
+      const sink = canvas.getContext('bitmaprenderer', { alpha: false });
+      if (typeof surface.transferToImageBitmap === 'function' && typeof sink?.transferFromImageBitmap === 'function') {
+        gl = surface.getContext('webgl2', attributes);
+        if (gl?.getExtension('EXT_color_buffer_float')) {
+          const drawing = { canvas, surface, gl, sink };
+          gl.clear(gl.COLOR_BUFFER_BIT);
+          transferImage(drawing, 1, 1);
+          return drawing;
+        }
+      }
+    } catch { /* Try direct WebGL on a fresh canvas below. */ }
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+  const canvas = document.createElement('canvas');
+  const gl = canvas.getContext('webgl2', attributes);
+  if (!gl) throw new Error('WebGL2 field renderer unavailable');
+  return { canvas, surface: canvas, gl, sink: null };
+}
+
 /**
  * render(frame): explicit size in CSS px + resolved DPR; elapsed time; index/blend;
  * intro, smoothed pointerX/Y, decayed velocity, damped cameraX/Y/Z and streamOpacity;
  * pointerCameraZ preserves the source's pre-camera-update pointer projection;
  * parallaxX/Y are Base-resolved streamline offsets. No layout reads or owned RAF.
- * Returns null during shader startup, true while a drawn frame is available, and false if unavailable.
+ * Returns null until the first presentation, true while an image is available, and false if unavailable.
  */
 export function createRelationRenderer(model, options = {}) {
   const lighting = options.lighting;
@@ -45,12 +89,10 @@ export function createRelationRenderer(model, options = {}) {
   if (!Array.isArray(options.ground) || options.ground.length !== 3
       || !options.ground.every(value => Number.isFinite(value) && value >= 0 && value <= 1))
     throw new Error('Resolved field ground required');
-  const canvas = document.createElement('canvas');
-  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false,
-    stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
-  if (!gl) throw new Error('WebGL2 field renderer unavailable');
+  const drawing = drawingSurface();
+  const { canvas, surface, gl, sink } = drawing;
   let disposed = false, lost = false, initialized = false, lastFrame = null, population = null;
-  let submittedFrame = null, submittedAt = 0, lateFrames = 0, pixelBudget = canvasPixelBudget;
+  let submission = null, presented = false, visiblePosition = null, lateFrames = 0, pixelBudget = canvasPixelBudget;
   let programs = [], buffers = [], textures = [], framebuffers = [];
   const shaders = new Map();
   let parallelCompile;
@@ -64,14 +106,14 @@ export function createRelationRenderer(model, options = {}) {
 
   function release() {
     if (!gl.isContextLost()) {
-      if (submittedFrame) gl.deleteSync(submittedFrame);
+      if (submission) gl.deleteSync(submission.sync);
       for (const value of shaders.values()) gl.deleteShader(value);
       for (const value of programs) gl.deleteProgram(value.handle);
       for (const value of buffers) gl.deleteBuffer(value);
       for (const value of textures) gl.deleteTexture(value);
       for (const value of framebuffers) gl.deleteFramebuffer(value);
     }
-    submittedFrame = null; lateFrames = 0;
+    submission = null; presented = false; visiblePosition = null; lateFrames = 0;
     shaders.clear(); programs = []; buffers = []; textures = []; framebuffers = [];
     parallelCompile = null;
     initialized = false; width = height = 0;
@@ -194,7 +236,7 @@ export function createRelationRenderer(model, options = {}) {
     if (w === width && h === height) return;
     const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
     if (w > limit || h > limit) throw new Error('Field render size exceeds GPU limit');
-    canvas.width = w; canvas.height = h;
+    surface.width = w; surface.height = h;
     allocate(scene,w,h); allocate(bright,w,h);
     const sizes = mipSizes(w,h,field.bloomLevels);
     sizes.forEach(([mw,mh],i) => {allocate(downMips[i],mw,mh);if(upMips[i])allocate(upMips[i],mw,mh);});
@@ -212,23 +254,47 @@ export function createRelationRenderer(model, options = {}) {
     uniform(p,'uTime',frame.time);uniform(p,'uIntro',frame.intro);
     uniform(p,'uDeep',state.deep);uniform(p,'uMid',state.mid);uniform(p,'uHot',state.hot);
   }
+  function superseded(submitted, frame) {
+    if (submitted.size.width !== frame.size.width || submitted.size.height !== frame.size.height ||
+        submitted.size.pixelRatio !== frame.size.pixelRatio || submitted.pointerEnabled !== frame.pointerEnabled) return true;
+    // The end of one blend and the start of the next share a view. Base
+    // seeks without advancing the clock, even within the same passage.
+    const pending = submitted.index + submitted.blend, requested = frame.index + frame.blend;
+    if (lastFrame.time === frame.time && (pending !== requested || lastFrame.index + lastFrame.blend !== requested)) return true;
+    if (pending === requested) return false;
+    if (submitted.index !== frame.index) return true;
+    // A scroll reversal can overtake a pending image between two ticks.
+    return visiblePosition !== null && (pending - visiblePosition) * (requested - pending) < 0;
+  }
   function render(frame) {
     if(disposed || lost || gl.isContextLost())return false;
     const numeric=['time','index','blend','intro','pointerX','pointerY','velocity','cameraX','cameraY','cameraZ','pointerCameraZ','streamOpacity','parallaxX','parallaxY'];
     if (!frame?.size || numeric.some(key=>!Number.isFinite(frame[key])) || !['width','height','pixelRatio'].every(key=>Number.isFinite(frame.size[key])&&frame.size[key]>0)) throw new Error('Complete finite field frame required');
+    if (sink && submission && superseded(submission.frame, frame)) submission.stale = true;
     lastFrame={...frame,size:{...frame.size}};
     try {
-      // Keep the last image while the renderer finishes its previous submission.
-      if (submittedFrame) {
-        const status = gl.clientWaitSync(submittedFrame, 0, 0);
-        if (status === gl.TIMEOUT_EXPIRED) return true;
-        gl.deleteSync(submittedFrame);
-        submittedFrame = null;
-        if (status === gl.WAIT_FAILED) throw new Error('Field frame completion check failed');
+      // Keep at most one composite in flight. A seek invalidates that image even
+      // when the fence takes several callbacks to signal.
+      if (submission) {
+        const pending = submission;
+        const status = gl.clientWaitSync(pending.sync, 0, 0);
+        if (status === gl.TIMEOUT_EXPIRED) return presented ? true : null;
+        gl.deleteSync(pending.sync);
+        submission = null;
+        if (status !== gl.ALREADY_SIGNALED && status !== gl.CONDITION_SATISFIED)
+          throw new Error('Field frame completion check failed');
+        if (sink && !pending.stale) {
+          const first = !presented;
+          transferImage(drawing, width, height);
+          visiblePosition = pending.frame.index + pending.frame.blend;
+          presented = true;
+          // Base holds the clock at startup. Avoid submitting the same opening twice.
+          if (first && frame.time === pending.frame.time) return true;
+        }
         // Sustained slow frames can come from a busy or software renderer.
         // Keep the same scene and composition on a smaller drawing surface.
         if (pixelBudget === canvasPixelBudget) {
-          lateFrames = frame.time - submittedAt > slowFrameSeconds ? lateFrames + 1 : 0;
+          lateFrames = frame.time - pending.frame.time > slowFrameSeconds ? lateFrames + 1 : 0;
           if (lateFrames === 3) pixelBudget = compactPixelBudget;
         }
       }
@@ -266,16 +332,27 @@ export function createRelationRenderer(model, options = {}) {
       uniform(composite,'intensity',lighting.bloomIntensity);uniform(composite,'toneMappingExposure',lighting.exposure);
       uniform(composite,'offset',lighting.vignetteOffset);uniform(composite,'darkness',lighting.vignetteDarkness);
       uniform(composite,'noiseOpacity',lighting.noiseOpacity);uniform(composite,'time',frame.time);draw(composite,gl.TRIANGLES,3);
-      submittedAt = frame.time;
-      submittedFrame = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      if (!submittedFrame) throw new Error('Cannot track field frame completion');
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (!sync) throw new Error('Cannot track field frame completion');
+      submission = { sync, frame: lastFrame, stale: false };
       gl.flush();
-      return true;
+      if (!sink) presented = true;
+      return presented ? true : null;
     } catch(error) {release();options.onError?.(error);throw error;}
   }
   function contextLost(event){event.preventDefault();lost=true;release();options.onLost?.();}
   function contextRestored(){if(disposed)return;lost=false;try{if(lastFrame)render(lastFrame);options.onRestored?.();}catch(error){/* render reports failure and keeps the fallback visible. */}}
-  canvas.addEventListener('webglcontextlost',contextLost);
-  canvas.addEventListener('webglcontextrestored',contextRestored);
-  return {canvas,render,dispose(){if(disposed)return;disposed=true;canvas.removeEventListener('webglcontextlost',contextLost);canvas.removeEventListener('webglcontextrestored',contextRestored);release();lastFrame=null;gl.getExtension('WEBGL_lose_context')?.loseContext();}};
+  surface.addEventListener('webglcontextlost', contextLost);
+  surface.addEventListener('webglcontextrestored', contextRestored);
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    surface.removeEventListener('webglcontextlost', contextLost);
+    surface.removeEventListener('webglcontextrestored', contextRestored);
+    release();
+    lastFrame = null;
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    if (sink) canvas.width = 0;
+  }
+  return { canvas, render, dispose };
 }
